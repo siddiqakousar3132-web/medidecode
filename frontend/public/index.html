@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0e5f63" />
+    <title>Medical Report Simplifier — understand your lab results</title>
+    <meta
+      name="description"
+      content="Upload a lab report and get plain-language, educational explanations. Your original values, units and reference ranges are always shown. Not a diagnosis."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <p class="brand"><span class="brand-mark" aria-hidden="true">Rx</span> Medical Report Simplifier</p>
+        <p class="brand-tag">Educational tool · not a diagnosis</p>
+      </div>
+    </header>
+
+    <main id="main" class="container">
+      <!-- Intro -->
+      <section class="intro" aria-labelledby="intro-title">
+        <h1 id="intro-title" class="text-balance">Understand your lab report in plain language.</h1>
+        <p class="lead">
+          Upload your report and we&apos;ll explain each test simply. Your original values, units and reference
+          ranges stay exactly as printed, so you can bring them to your doctor.
+        </p>
+      </section>
+
+      <!-- Disclaimer (always visible) -->
+      <aside class="notice" role="note" aria-label="Important notice">
+        <strong>For education only.</strong>
+        This tool does not diagnose or recommend treatment. Reference ranges vary between labs. Your doctor must
+        interpret your results in the context of your health.
+      </aside>
+
+      <!-- STEP 2: Upload -->
+      <section class="panel" aria-labelledby="upload-title">
+        <div class="panel-head">
+          <h2 id="upload-title">1. Add your report</h2>
+          <button type="button" id="sample-btn" class="btn btn-ghost">Try a sample report</button>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="How to add your report">
+          <button type="button" role="tab" id="tab-file" aria-controls="pane-file" aria-selected="true" class="tab">
+            Upload file
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-text"
+            aria-controls="pane-text"
+            aria-selected="false"
+            class="tab"
+            tabindex="-1"
+          >
+            Paste text
+          </button>
+        </div>
+
+        <form id="report-form" novalidate>
+          <div id="pane-file" role="tabpanel" aria-labelledby="tab-file" class="pane">
+            <label for="file-input" id="drop-zone" class="drop-zone">
+              <span class="drop-title">Drop your PDF or .txt report here</span>
+              <span class="drop-sub">or click to choose a file · max 5 MB</span>
+              <span id="file-name" class="file-name" aria-live="polite"></span>
+            </label>
+            <input id="file-input" name="report" type="file" accept=".pdf,.txt,application/pdf,text/plain" class="sr-only" />
+          </div>
+
+          <div id="pane-text" role="tabpanel" aria-labelledby="tab-text" class="pane" hidden>
+            <label for="text-input" class="field-label">Paste the results section of your report</label>
+            <textarea
+              id="text-input"
+              name="text"
+              rows="9"
+              spellcheck="false"
+              placeholder="Hemoglobin      11.2   g/dL     13.5 - 17.5&#10;Fasting Glucose  126   mg/dL    70 - 99"
+            ></textarea>
+          </div>
+
+          <p class="privacy">Your report is processed only to create this explanation and is not saved.</p>
+
+          <div class="actions">
+            <button type="submit" id="analyze-btn" class="btn btn-primary">Simplify my report</button>
+          </div>
+          <p id="form-error" class="form-error" role="alert"></p>
+        </form>
+      </section>
+
+      <!-- Loading -->
+      <p id="loading" class="loading" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span> Reading your report&hellip;
+      </p>
+
+      <!-- STEP 3–6: Results (filled by app.js) -->
+      <section id="results" class="results" hidden aria-labelledby="results-title" tabindex="-1">
+        <div class="panel-head">
+          <h2 id="results-title">2. Your report, simplified</h2>
+          <button type="button" id="print-btn" class="btn btn-ghost">Print / save as PDF</button>
+        </div>
+
+        <p id="ai-status" class="ai-status"></p>
+
+        <!-- Report summary -->
+        <article class="panel" aria-labelledby="summary-title">
+          <h3 id="summary-title">Summary</h3>
+          <dl id="counts" class="counts"></dl>
+          <p id="summary-text" class="summary-text"></p>
+        </article>
+
+        <!-- Abnormal values -->
+        <article class="panel" aria-labelledby="abnormal-title">
+          <h3 id="abnormal-title">Values outside the printed range</h3>
+          <p class="muted">
+            Being outside a range is common and can have many causes. These are worth discussing with your doctor.
+          </p>
+          <ul id="abnormal-list" class="abnormal-list"></ul>
+        </article>
+
+        <!-- All results table (original values preserved) -->
+        <article class="panel" aria-labelledby="table-title">
+          <h3 id="table-title">All results, exactly as printed</h3>
+          <div class="table-wrap">
+            <table class="lab-table">
+              <caption class="sr-only">
+                Lab results with your value, unit, reference range and position in range
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Test</th>
+                  <th scope="col">Your value</th>
+                  <th scope="col">Unit</th>
+                  <th scope="col">Reference range</th>
+                  <th scope="col">Where it sits</th>
+                </tr>
+              </thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Simple explanations + health info -->
+        <article class="panel" aria-labelledby="explain-title">
+          <h3 id="explain-title">Simple explanations</h3>
+          <div id="explanations" class="explanations"></div>
+        </article>
+
+        <div class="two-col">
+          <article class="panel" aria-labelledby="questions-title">
+            <h3 id="questions-title">Questions to ask your doctor</h3>
+            <ul id="questions" class="questions"></ul>
+          </article>
+          <article class="panel" id="glossary-panel" aria-labelledby="glossary-title" hidden>
+            <h3 id="glossary-title">Words in your report</h3>
+            <dl id="glossary" class="glossary"></dl>
+          </article>
+        </div>
+
+        <aside id="final-disclaimer" class="notice" role="note"></aside>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>
+          Medical Report Simplifier is an educational project. It is not a medical device and does not provide
+          medical advice. In an emergency, contact your local emergency number.
+        </p>
+      </div>
+    </footer>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0e5f63">
+    <title>Medical Report Simplifier — understand your lab results</title>
+    <meta
+      name="description"
+      content="Upload a lab report and get plain-language, educational explanations. Your original values, units and reference ranges are always shown. Not a diagnosis."
+    >
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    >
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <p class="brand"><span class="brand-mark" aria-hidden="true">Rx</span> Medical Report Simplifier</p>
+        <p class="brand-tag">Educational tool · not a diagnosis</p>
+      </div>
+    </header>
+
+    <main id="main" class="container" tabindex="-1">
+      <!-- Intro -->
+      <section class="intro" aria-labelledby="intro-title">
+        <h1 id="intro-title" class="text-balance">Understand your lab report in plain language.</h1>
+        <p class="lead">
+          Upload your report and we&apos;ll explain each test simply. Your original values, units and reference
+          ranges stay exactly as printed, so you can bring them to your doctor.
+        </p>
+      </section>
+
+      <!-- Disclaimer (always visible) -->
+      <div class="notice" role="note" aria-label="Important notice">
+        <strong>For education only.</strong>
+        This tool does not diagnose or recommend treatment. Reference ranges vary between labs. Your doctor must
+        interpret your results in the context of your health.
+      </div>
+
+      <!-- STEP 2: Upload -->
+      <section class="panel" aria-labelledby="upload-title">
+        <div class="panel-head">
+          <h2 id="upload-title">1. Add your report</h2>
+          <button type="button" id="sample-btn" class="btn btn-ghost">Try a sample report</button>
+        </div>
+
+        <div class="tabs" role="tablist" aria-label="How to add your report">
+          <button type="button" role="tab" id="tab-file" aria-controls="pane-file" aria-selected="true" class="tab">
+            Upload file
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-text"
+            aria-controls="pane-text"
+            aria-selected="false"
+            class="tab"
+            tabindex="-1"
+          >
+            Paste text
+          </button>
+        </div>
+
+        <form id="report-form" novalidate>
+          <div id="pane-file" role="tabpanel" aria-labelledby="tab-file" class="pane">
+            <label for="file-input" id="drop-zone" class="drop-zone">
+              <span class="drop-title">Drop your PDF or .txt report here</span>
+              <span class="drop-sub">or click to choose a file · max 5 MB</span>
+              <span id="file-name" class="file-name" aria-live="polite"></span>
+            </label>
+            <input id="file-input" name="report" type="file" accept=".pdf,.txt,application/pdf,text/plain" class="sr-only">
+          </div>
+
+          <div id="pane-text" role="tabpanel" aria-labelledby="tab-text" class="pane" hidden>
+            <label for="text-input" class="field-label">Paste the results section of your report</label>
+            <textarea
+              id="text-input"
+              name="text"
+              rows="9"
+              spellcheck="false"
+              placeholder="Hemoglobin  11.2  g/dL  13.5 - 17.5; Fasting Glucose  126  mg/dL  70 - 99"
+            ></textarea>
+          </div>
+
+          <p class="privacy">Your report is processed only to create this explanation and is not saved.</p>
+
+          <div class="actions">
+            <button type="submit" id="analyze-btn" class="btn btn-primary">Simplify my report</button>
+          </div>
+          <p id="form-error" class="form-error" role="alert"></p>
+        </form>
+      </section>
+
+      <!-- Loading -->
+      <p id="loading" class="loading" hidden aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span> Reading your report&hellip;
+      </p>
+
+      <!-- STEP 3–6: Results (filled by app.js) -->
+      <section id="results" class="results" hidden aria-labelledby="results-title" tabindex="-1">
+        <div class="panel-head">
+          <h2 id="results-title">2. Your report, simplified</h2>
+          <button type="button" id="print-btn" class="btn btn-ghost">Print / save as PDF</button>
+        </div>
+
+        <p id="ai-status" class="ai-status"></p>
+
+        <!-- Report summary -->
+        <article class="panel" aria-labelledby="summary-title">
+          <h3 id="summary-title">Summary</h3>
+          <dl id="counts" class="counts"></dl>
+          <p id="summary-text" class="summary-text"></p>
+        </article>
+
+        <!-- Abnormal values -->
+        <article class="panel" aria-labelledby="abnormal-title">
+          <h3 id="abnormal-title">Values outside the printed range</h3>
+          <p class="muted">
+            Being outside a range is common and can have many causes. These are worth discussing with your doctor.
+          </p>
+          <ul id="abnormal-list" class="abnormal-list"></ul>
+        </article>
+
+        <!-- All results table (original values preserved) -->
+        <article class="panel" aria-labelledby="table-title">
+          <h3 id="table-title">All results, exactly as printed</h3>
+          <div class="table-wrap">
+            <table class="lab-table">
+              <caption class="sr-only">
+                Lab results with your value, unit, reference range and position in range
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Test</th>
+                  <th scope="col">Your value</th>
+                  <th scope="col">Unit</th>
+                  <th scope="col">Reference range</th>
+                  <th scope="col">Where it sits</th>
+                </tr>
+              </thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <!-- Simple explanations + health info -->
+        <article class="panel" aria-labelledby="explain-title">
+          <h3 id="explain-title">Simple explanations</h3>
+          <div id="explanations" class="explanations"></div>
+        </article>
+
+        <div class="two-col">
+          <article class="panel" aria-labelledby="questions-title">
+            <h3 id="questions-title">Questions to ask your doctor</h3>
+            <ul id="questions" class="questions"></ul>
+          </article>
+          <article class="panel" id="glossary-panel" aria-labelledby="glossary-title" hidden>
+            <h3 id="glossary-title">Words in your report</h3>
+            <dl id="glossary" class="glossary"></dl>
+          </article>
+        </div>
+
+        <div id="final-disclaimer" class="notice" role="note" aria-label="Final notice"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p>
+          Medical Report Simplifier is an educational project. It is not a medical device and does not provide
+          medical advice. In an emergency, contact your local emergency number.
+        </p>
+      </div>
+    </footer>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
